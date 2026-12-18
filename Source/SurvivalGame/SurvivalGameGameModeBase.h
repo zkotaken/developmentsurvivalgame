@@ -1,4 +1,4 @@
-// Fill out your copyright notice in the Description page of Project Settings.
+// Copyright V Game Development.
 
 #pragma once
 
@@ -6,12 +6,12 @@
 #include "GameFramework/GameModeBase.h"
 #include "SurvivalGameGameModeBase.generated.h"
 
-/**
- * 
- */
+/** Rules for a V session: which classes make up a player, and when they spawn. */
 UCLASS()
 class SURVIVALGAME_API ASurvivalGameGameModeBase : public AGameModeBase
 {
 	GENERATED_BODY()
-	
+
+public:
+	ASurvivalGameGameModeBase();
 };

@@ -3,6 +3,8 @@
 #include "SurvivalCharacter.h"
 #include "SurvivalStatsComponent.h"
 #include "InventoryComponent.h"
+#include "CraftingComponent.h"
+#include "SurvivalGameGameModeBase.h"
 #include "HarvestableResource.h"
 #include "SurvivalPlayerState.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -87,6 +89,7 @@ ASurvivalCharacter::ASurvivalCharacter()
 
 	Stats = CreateDefaultSubobject<USurvivalStatsComponent>(TEXT("Stats"));
 	Inventory = CreateDefaultSubobject<UInventoryComponent>(TEXT("Inventory"));
+	Crafting = CreateDefaultSubobject<UCraftingComponent>(TEXT("Crafting"));
 }
 
 void ASurvivalCharacter::BeginPlay()
@@ -94,6 +97,7 @@ void ASurvivalCharacter::BeginPlay()
 	Super::BeginPlay();
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 	Stats->OnDied.AddDynamic(this, &ASurvivalCharacter::HandleDeath);
+	Crafting->OnCraftFinished.AddDynamic(this, &ASurvivalCharacter::HandleCraftFinished);
 }
 
 void ASurvivalCharacter::CreateInput()
@@ -130,6 +134,10 @@ void ASurvivalCharacter::CreateInput()
 	BuildModeAction = MakeAction(TEXT("IA_BuildMode"), EInputActionValueType::Boolean, EKeys::B);
 	SelectFoundationAction = MakeAction(TEXT("IA_SelectFoundation"), EInputActionValueType::Boolean, EKeys::One);
 	SelectWallAction = MakeAction(TEXT("IA_SelectWall"), EInputActionValueType::Boolean, EKeys::Two);
+	SelectThirdAction = MakeAction(TEXT("IA_SelectThird"), EInputActionValueType::Boolean, EKeys::Three);
+	CraftMenuAction = MakeAction(TEXT("IA_CraftMenu"), EInputActionValueType::Boolean, EKeys::C);
+	QuickSaveAction = MakeAction(TEXT("IA_QuickSave"), EInputActionValueType::Boolean, EKeys::F5);
+	QuickLoadAction = MakeAction(TEXT("IA_QuickLoad"), EInputActionValueType::Boolean, EKeys::F9);
 }
 
 void ASurvivalCharacter::PawnClientRestart()
@@ -172,6 +180,10 @@ void ASurvivalCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	Input->BindAction(BuildModeAction, ETriggerEvent::Started, this, &ASurvivalCharacter::ToggleBuildMode);
 	Input->BindAction(SelectFoundationAction, ETriggerEvent::Started, this, &ASurvivalCharacter::SelectFoundation);
 	Input->BindAction(SelectWallAction, ETriggerEvent::Started, this, &ASurvivalCharacter::SelectWall);
+	Input->BindAction(SelectThirdAction, ETriggerEvent::Started, this, &ASurvivalCharacter::SelectThird);
+	Input->BindAction(CraftMenuAction, ETriggerEvent::Started, this, &ASurvivalCharacter::ToggleCraftMenu);
+	Input->BindAction(QuickSaveAction, ETriggerEvent::Started, this, &ASurvivalCharacter::QuickSave);
+	Input->BindAction(QuickLoadAction, ETriggerEvent::Started, this, &ASurvivalCharacter::QuickLoad);
 }
 
 void ASurvivalCharacter::Tick(float DeltaSeconds)
@@ -359,12 +371,37 @@ void ASurvivalCharacter::ToggleBuildMode()
 	if (!Stats->IsDead())
 	{
 		bBuildMode = !bBuildMode;
+		if (bBuildMode)
+		{
+			bCraftMenuOpen = false;
+		}
 	}
 }
 
-void ASurvivalCharacter::SelectFoundation()
+void ASurvivalCharacter::ToggleCraftMenu()
 {
 	if (!Stats->IsDead())
+	{
+		bCraftMenuOpen = !bCraftMenuOpen;
+		if (bCraftMenuOpen)
+		{
+			bBuildMode = false;
+		}
+	}
+}
+
+// The number keys pick a building piece in build mode and a recipe while the crafting menu is open.
+void ASurvivalCharacter::SelectFoundation()
+{
+	if (Stats->IsDead())
+	{
+		return;
+	}
+	if (bCraftMenuOpen)
+	{
+		TryCraft(0);
+	}
+	else
 	{
 		SelectedPiece = EBuildPieceType::Foundation;
 	}
@@ -372,9 +409,81 @@ void ASurvivalCharacter::SelectFoundation()
 
 void ASurvivalCharacter::SelectWall()
 {
-	if (!Stats->IsDead())
+	if (Stats->IsDead())
+	{
+		return;
+	}
+	if (bCraftMenuOpen)
+	{
+		TryCraft(1);
+	}
+	else
 	{
 		SelectedPiece = EBuildPieceType::Wall;
+	}
+}
+
+void ASurvivalCharacter::SelectThird()
+{
+	if (!Stats->IsDead() && bCraftMenuOpen)
+	{
+		TryCraft(2);
+	}
+}
+
+void ASurvivalCharacter::TryCraft(int32 RecipeIndex)
+{
+	if (!Crafting->GetRecipes().IsValidIndex(RecipeIndex))
+	{
+		return;
+	}
+	switch (Crafting->StartCraft(RecipeIndex))
+	{
+	case ECraftResult::Started:
+		ShowStatus(FText::Format(NSLOCTEXT("V", "Crafting", "Crafting {0}..."), Crafting->GetRecipes()[RecipeIndex].DisplayName), Crafting->GetRecipes()[RecipeIndex].CraftSeconds);
+		break;
+	case ECraftResult::Busy:
+		ShowStatus(NSLOCTEXT("V", "CraftBusy", "You are already crafting something."));
+		break;
+	case ECraftResult::MissingIngredients:
+		ShowStatus(FText::Format(NSLOCTEXT("V", "CraftMissing", "You need {0}."), Crafting->GetCostText(RecipeIndex)));
+		break;
+	case ECraftResult::NoRoom:
+		ShowStatus(NSLOCTEXT("V", "CraftNoRoom", "Your inventory is full."));
+		break;
+	default:
+		break;
+	}
+}
+
+void ASurvivalCharacter::HandleCraftFinished(FName ItemId)
+{
+	for (const FCraftingRecipe& Recipe : Crafting->GetRecipes())
+	{
+		if (Recipe.OutputItemId == ItemId)
+		{
+			ShowStatus(FText::Format(NSLOCTEXT("V", "Crafted", "Crafted {0}."), Recipe.DisplayName));
+			return;
+		}
+	}
+}
+
+void ASurvivalCharacter::QuickSave()
+{
+	ASurvivalGameGameModeBase* GameMode = GetWorld()->GetAuthGameMode<ASurvivalGameGameModeBase>();
+	if (Stats->IsDead() || !GameMode)
+	{
+		return;
+	}
+	ShowStatus(GameMode->SaveNow() ? NSLOCTEXT("V", "Saved", "Game saved.") : NSLOCTEXT("V", "SaveFailed", "The game could not be saved."));
+}
+
+void ASurvivalCharacter::QuickLoad()
+{
+	ASurvivalGameGameModeBase* GameMode = GetWorld()->GetAuthGameMode<ASurvivalGameGameModeBase>();
+	if (!GameMode || !GameMode->QuickLoad())
+	{
+		ShowStatus(NSLOCTEXT("V", "NoSave", "There is no saved game to load."));
 	}
 }
 
@@ -535,6 +644,8 @@ void ASurvivalCharacter::ShowStatus(const FText& Message, float Duration)
 
 void ASurvivalCharacter::HandleDeath()
 {
+	Crafting->CancelCraft();
+	bCraftMenuOpen = false;
 	// Movement input is already ignored while dead; the body is left to fall and settle naturally.
 	bBuildMode = false;
 	bWantsSprint = false;
@@ -570,6 +681,11 @@ void ASurvivalCharacter::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
 	ApplyBodyLook();
+	// After Continue, put the survivor back where the save left them.
+	if (ASurvivalGameGameModeBase* GameMode = GetWorld()->GetAuthGameMode<ASurvivalGameGameModeBase>())
+	{
+		GameMode->ApplyPendingPlayerRestore(this);
+	}
 }
 
 void ASurvivalCharacter::OnRep_PlayerState()

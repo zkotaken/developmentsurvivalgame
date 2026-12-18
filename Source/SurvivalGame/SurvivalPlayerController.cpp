@@ -3,6 +3,10 @@
 #include "SurvivalPlayerController.h"
 #include "SurvivalPlayerState.h"
 #include "SCharacterSelectWidget.h"
+#include "SurvivalGameGameModeBase.h"
+#include "SurvivalSaveGame.h"
+#include "SurvivalSaveSubsystem.h"
+#include "Engine/GameInstance.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "GameFramework/GameModeBase.h"
@@ -21,7 +25,17 @@ void ASurvivalPlayerController::BeginPlay()
 	if (IsLocalController())
 	{
 		const ASurvivalPlayerState* State = GetPlayerState<ASurvivalPlayerState>();
-		if (!State || !State->bHasChosenBody)
+		USurvivalSaveSubsystem* Saves = GetGameInstance() ? GetGameInstance()->GetSubsystem<USurvivalSaveSubsystem>() : nullptr;
+		if (State && State->bHasChosenBody)
+		{
+			// Already playing (seamless travel); nothing to choose.
+		}
+		else if (Saves && Saves->ConsumeContinueRequest())
+		{
+			// Quick load reopened the level: go straight back into the saved game.
+			ServerContinue();
+		}
+		else
 		{
 			ShowCharacterSelect();
 		}
@@ -48,8 +62,13 @@ void ASurvivalPlayerController::ShowCharacterSelect()
 		return;
 	}
 
+	const USurvivalSaveSubsystem* Saves = GetGameInstance() ? GetGameInstance()->GetSubsystem<USurvivalSaveSubsystem>() : nullptr;
+	const USurvivalSaveGame* Save = Saves ? Saves->LoadSave() : nullptr;
+
 	CharacterSelectWidget = SNew(SCharacterSelectWidget)
-		.OnBodyChosen(FOnBodyChosen::CreateUObject(this, &ASurvivalPlayerController::HandleBodyChosen));
+		.ShowContinue(Save && Save->bHasPlayer)
+		.OnBodyChosen(FOnBodyChosen::CreateUObject(this, &ASurvivalPlayerController::HandleBodyChosen))
+		.OnContinueChosen(FOnContinueChosen::CreateUObject(this, &ASurvivalPlayerController::HandleContinueChosen));
 	Viewport->AddViewportWidgetContent(CharacterSelectWidget.ToSharedRef(), 100);
 
 	FInputModeUIOnly InputMode;
@@ -72,25 +91,42 @@ void ASurvivalPlayerController::HideCharacterSelect()
 	CharacterSelectWidget.Reset();
 }
 
-void ASurvivalPlayerController::HandleBodyChosen(ESurvivorBody Body)
+void ASurvivalPlayerController::CloseMenuForPlay()
 {
 	HideCharacterSelect();
 	SetInputMode(FInputModeGameOnly());
 	SetShowMouseCursor(false);
+}
+
+void ASurvivalPlayerController::HandleBodyChosen(ESurvivorBody Body)
+{
+	CloseMenuForPlay();
 	ServerChooseBody(Body);
+}
+
+void ASurvivalPlayerController::HandleContinueChosen()
+{
+	CloseMenuForPlay();
+	ServerContinue();
 }
 
 void ASurvivalPlayerController::ServerChooseBody_Implementation(ESurvivorBody Body)
 {
-	ASurvivalPlayerState* State = GetPlayerState<ASurvivalPlayerState>();
-	if (!State || State->bHasChosenBody)
+	if (ASurvivalGameGameModeBase* GameMode = GetWorld()->GetAuthGameMode<ASurvivalGameGameModeBase>())
 	{
-		return;
+		GameMode->StartNewGame(this, Body);
 	}
-	State->SetBody(Body);
+}
 
-	if (AGameModeBase* GameMode = GetWorld()->GetAuthGameMode())
+void ASurvivalPlayerController::ServerContinue_Implementation()
+{
+	ASurvivalGameGameModeBase* GameMode = GetWorld()->GetAuthGameMode<ASurvivalGameGameModeBase>();
+	if (GameMode && !GameMode->ContinueFromSave(this))
 	{
-		GameMode->RestartPlayer(this);
+		// The save could not be used (missing, other map, newer version): fall back to the menu.
+		if (IsLocalController())
+		{
+			ShowCharacterSelect();
+		}
 	}
 }

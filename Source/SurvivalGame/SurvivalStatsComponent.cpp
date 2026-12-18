@@ -82,6 +82,19 @@ bool USurvivalStatsComponent::TryConsumeStamina(float Amount)
 	return true;
 }
 
+void USurvivalStatsComponent::RestoreState(float InHealth, float InStamina, float InHunger, float InThirst)
+{
+	if (bIsDead)
+	{
+		return;
+	}
+	// A save never holds a dead survivor, so health is kept above zero.
+	Health = FMath::Clamp(InHealth, 1.f, MaxHealth);
+	Stamina = FMath::Clamp(InStamina, 0.f, MaxStamina);
+	Hunger = FMath::Clamp(InHunger, 0.f, MaxHunger);
+	Thirst = FMath::Clamp(InThirst, 0.f, MaxThirst);
+}
+
 void USurvivalStatsComponent::Die()
 {
 	bIsDead = true;

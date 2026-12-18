@@ -27,8 +27,11 @@ private:
 	void ShowCharacterSelect();
 	void HideCharacterSelect();
 	void HandleBodyChosen(ESurvivorBody Body);
+	void HandleContinueChosen();
+	void CloseMenuForPlay();
 
 	UFUNCTION(Server, Reliable) void ServerChooseBody(ESurvivorBody Body);
+	UFUNCTION(Server, Reliable) void ServerContinue();
 
 	TSharedPtr<SWidget> CharacterSelectWidget;
 };

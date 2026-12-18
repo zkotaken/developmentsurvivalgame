@@ -13,6 +13,8 @@
 void SCharacterSelectWidget::Construct(const FArguments& InArgs)
 {
 	OnBodyChosen = InArgs._OnBodyChosen;
+	OnContinueChosen = InArgs._OnContinueChosen;
+	const bool bShowContinue = InArgs._ShowContinue;
 
 	ChildSlot
 	[
@@ -30,10 +32,28 @@ void SCharacterSelectWidget::Construct(const FArguments& InArgs)
 				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 96))
 				.ColorAndOpacity(FLinearColor(0.85f, 0.72f, 0.45f))
 			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 40.f)
+			[
+				SNew(SBox)
+				.Visibility(bShowContinue ? EVisibility::Visible : EVisibility::Collapsed)
+				.WidthOverride(568.f)
+				.HeightOverride(90.f)
+				[
+					SNew(SButton)
+					.HAlign(HAlign_Center)
+					.VAlign(VAlign_Center)
+					.OnClicked(this, &SCharacterSelectWidget::HandleContinue)
+					[
+						SNew(STextBlock)
+						.Text(LOCTEXT("Continue", "Continue"))
+						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 30))
+					]
+				]
+			]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 48.f)
 			[
 				SNew(STextBlock)
-				.Text(LOCTEXT("ChooseSurvivor", "Choose your survivor"))
+				.Text(bShowContinue ? LOCTEXT("NewSurvivor", "Or start again as a new survivor") : LOCTEXT("ChooseSurvivor", "Choose your survivor"))
 				.Font(FCoreStyle::GetDefaultFontStyle("Regular", 28))
 				.ColorAndOpacity(FLinearColor(0.85f, 0.85f, 0.85f))
 			]
@@ -78,6 +98,16 @@ FReply SCharacterSelectWidget::HandleChoice(ESurvivorBody Body)
 	{
 		bChosen = true;
 		OnBodyChosen.ExecuteIfBound(Body);
+	}
+	return FReply::Handled();
+}
+
+FReply SCharacterSelectWidget::HandleContinue()
+{
+	if (!bChosen)
+	{
+		bChosen = true;
+		OnContinueChosen.ExecuteIfBound();
 	}
 	return FReply::Handled();
 }

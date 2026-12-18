@@ -37,6 +37,16 @@ int32 UInventoryComponent::AddItem(FName ItemId, int32 Count)
 	return Remaining;
 }
 
+void UInventoryComponent::SetStacks(const TArray<FItemStack>& NewStacks)
+{
+	Stacks.Reset();
+	for (const FItemStack& Stack : NewStacks)
+	{
+		AddItem(Stack.ItemId, Stack.Count);
+	}
+	OnInventoryChanged.Broadcast();
+}
+
 bool UInventoryComponent::RemoveItem(FName ItemId, int32 Count)
 {
 	if (Count <= 0 || !HasItems(ItemId, Count))

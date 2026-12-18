@@ -14,6 +14,7 @@ class UInputAction;
 class UInputMappingContext;
 class USurvivalStatsComponent;
 class UInventoryComponent;
+class UCraftingComponent;
 class AHarvestableResource;
 struct FInputActionValue;
 
@@ -23,7 +24,8 @@ struct FInputActionValue;
  *
  * Controls (prototype): WASD move, mouse look, Space jump, Shift sprint,
  * E or left mouse to gather, F to eat berries, B to toggle build mode,
- * 1 / 2 to pick foundation or wall, left mouse to place while building.
+ * 1 / 2 to pick foundation or wall, left mouse to place while building, C for the crafting
+ * menu (1 / 2 / 3 craft while it is open), F5 quick save, F9 quick load.
  */
 UCLASS()
 class SURVIVALGAME_API ASurvivalCharacter : public ACharacter
@@ -45,6 +47,8 @@ public:
 
 	USurvivalStatsComponent* GetStats() const { return Stats; }
 	UInventoryComponent* GetInventory() const { return Inventory; }
+	UCraftingComponent* GetCrafting() const { return Crafting; }
+	bool IsCraftMenuOpen() const { return bCraftMenuOpen; }
 
 	/** The resource under the crosshair, if close enough to gather. */
 	AHarvestableResource* GetFocusedResource() const { return FocusedResource.Get(); }
@@ -76,6 +80,7 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Body") TObjectPtr<UStaticMeshComponent> HeadMesh;
 	UPROPERTY(VisibleAnywhere, Category = "Survival") TObjectPtr<USurvivalStatsComponent> Stats;
 	UPROPERTY(VisibleAnywhere, Category = "Survival") TObjectPtr<UInventoryComponent> Inventory;
+	UPROPERTY(VisibleAnywhere, Category = "Survival") TObjectPtr<UCraftingComponent> Crafting;
 
 private:
 	void CreateInput();
@@ -91,6 +96,12 @@ private:
 	void ToggleBuildMode();
 	void SelectFoundation();
 	void SelectWall();
+	void SelectThird();
+	void ToggleCraftMenu();
+	void TryCraft(int32 RecipeIndex);
+	void QuickSave();
+	void QuickLoad();
+	UFUNCTION() void HandleCraftFinished(FName ItemId);
 
 	void UpdateFocus();
 	void TryPlacePiece();
@@ -113,11 +124,16 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> BuildModeAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> SelectFoundationAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> SelectWallAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> SelectThirdAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> CraftMenuAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> QuickSaveAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> QuickLoadAction;
 
 	TWeakObjectPtr<AHarvestableResource> FocusedResource;
 	bool bWantsSprint = false;
 	bool bSprintExhausted = false;
 	bool bBuildMode = false;
+	bool bCraftMenuOpen = false;
 	EBuildPieceType SelectedPiece = EBuildPieceType::Foundation;
 	float GatherCooldownLeft = 0.f;
 	FText StatusMessage;

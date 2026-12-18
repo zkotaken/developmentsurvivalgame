@@ -32,6 +32,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Survival") bool IsDead() const { return bIsDead; }
 
+	/** Sets all four stats at once, clamped to their limits. Used when loading a save. */
+	void RestoreState(float InHealth, float InStamina, float InHunger, float InThirst);
+
 	UPROPERTY(BlueprintAssignable, Category = "Survival") FOnSurvivorDied OnDied;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Max") float MaxHealth = 100.f;

@@ -185,7 +185,11 @@ EHarvestResult AHarvestableResource::Harvest(ASurvivalCharacter* Harvester)
 
 	// Check every cost before paying any of them, so a failed attempt loses nothing.
 	const FName ItemId = GetItemId();
-	if (Inventory->GetRoomFor(ItemId) < YieldPerHit)
+	// The right tool doubles the yield: a hatchet for trees, a pickaxe for rocks.
+	const FName ToolId = ResourceType == EResourceType::Tree ? FName(TEXT("StoneHatchet"))
+		: ResourceType == EResourceType::Rock ? FName(TEXT("StonePickaxe")) : NAME_None;
+	const int32 Yield = (!ToolId.IsNone() && Inventory->HasItems(ToolId, 1)) ? YieldPerHit * 2 : YieldPerHit;
+	if (Inventory->GetRoomFor(ItemId) < Yield)
 	{
 		return EHarvestResult::InventoryFull;
 	}
@@ -194,7 +198,7 @@ EHarvestResult AHarvestableResource::Harvest(ASurvivalCharacter* Harvester)
 		return EHarvestResult::TooTired;
 	}
 
-	Inventory->AddItem(ItemId, YieldPerHit);
+	Inventory->AddItem(ItemId, Yield);
 	HitsRemaining = FMath::Max(HitsRemaining - 1, 0);
 	if (HitsRemaining == 0)
 	{

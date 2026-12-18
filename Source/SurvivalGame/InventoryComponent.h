@@ -35,6 +35,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Inventory") int32 GetRoomFor(FName ItemId) const;
 	UFUNCTION(BlueprintPure, Category = "Inventory") bool HasItems(FName ItemId, int32 Count) const { return GetCount(ItemId) >= Count; }
 	UFUNCTION(BlueprintPure, Category = "Inventory") const TArray<FItemStack>& GetStacks() const { return Stacks; }
+	/** Replaces the contents (used when loading a save). Stacks are re-packed, so slot and stack limits still hold. */
+	void SetStacks(const TArray<FItemStack>& NewStacks);
 
 	UPROPERTY(BlueprintAssignable, Category = "Inventory") FOnInventoryChanged OnInventoryChanged;
 

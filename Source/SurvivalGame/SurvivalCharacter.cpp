@@ -59,8 +59,9 @@ ASurvivalCharacter::ASurvivalCharacter()
 
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
-	CameraBoom->TargetArmLength = 350.f;
-	CameraBoom->SocketOffset = FVector(0.f, 60.f, 60.f);
+	CameraBoom->TargetArmLength = 300.f;
+	// Over-the-shoulder: the survivor sits left of the crosshair instead of blocking it.
+	CameraBoom->SocketOffset = FVector(0.f, 80.f, 75.f);
 	CameraBoom->bUsePawnControlRotation = true;
 
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
@@ -250,15 +251,49 @@ void ASurvivalCharacter::UpdateFocus()
 		return;
 	}
 
+	// 1. Whatever is under the crosshair, if the survivor is close enough to reach it.
 	const FVector Start = FollowCamera->GetComponentLocation();
 	const FVector End = Start + FollowCamera->GetForwardVector() * (CameraBoom->TargetArmLength + InteractRange);
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(SurvivalFocus), false, this);
 	FHitResult Hit;
-	if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params))
+	if (GetWorld()->SweepSingleByChannel(Hit, Start, End, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(15.f), Params))
 	{
 		AHarvestableResource* Resource = Cast<AHarvestableResource>(Hit.GetActor());
 		if (Resource && !Resource->IsDepleted() && FVector::Dist(Hit.ImpactPoint, GetActorLocation()) <= InteractRange)
 		{
+			FocusedResource = Resource;
+			return;
+		}
+	}
+
+	// 2. Otherwise the closest node in front of the survivor (within about 60 degrees of where the camera faces),
+	//    so gathering does not depend on pixel-perfect aim in third person.
+	FVector Facing = FollowCamera->GetForwardVector();
+	Facing.Z = 0.f;
+	if (!Facing.Normalize())
+	{
+		return;
+	}
+	TArray<FOverlapResult> Overlaps;
+	FCollisionObjectQueryParams ObjectTypes(ECC_WorldStatic);
+	GetWorld()->OverlapMultiByObjectType(Overlaps, GetActorLocation(), FQuat::Identity, ObjectTypes, FCollisionShape::MakeSphere(InteractRange), Params);
+	float BestDistance = TNumericLimits<float>::Max();
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		AHarvestableResource* Resource = Cast<AHarvestableResource>(Overlap.GetActor());
+		UPrimitiveComponent* Component = Overlap.GetComponent();
+		if (!Resource || Resource->IsDepleted() || !Component)
+		{
+			continue;
+		}
+		FVector ClosestPoint;
+		const float Distance = Component->GetClosestPointOnCollision(GetActorLocation(), ClosestPoint);
+		FVector ToResource = Resource->GetActorLocation() - GetActorLocation();
+		ToResource.Z = 0.f;
+		const bool bInFront = ToResource.IsNearlyZero() || FVector::DotProduct(ToResource.GetSafeNormal(), Facing) > 0.5f;
+		if (Distance >= 0.f && Distance <= InteractRange && bInFront && Distance < BestDistance)
+		{
+			BestDistance = Distance;
 			FocusedResource = Resource;
 		}
 	}
@@ -412,6 +447,17 @@ bool ASurvivalCharacter::ComputePlacement(FTransform& OutTransform) const
 			// Side hit: build at the same level, in the cell on the side being looked at.
 			Cell = SnapToCell(AimPoint + DominantAxis(Hit.ImpactNormal) * 10.f);
 			Cell.Z = PieceBase.Z;
+		}
+	}
+
+	// A floor cannot go where the survivor is standing: move it one cell further out in the direction they face.
+	if (!bPlacingWall)
+	{
+		const FVector Offset = GetActorLocation() - Cell;
+		const float Reach = Grid * 0.5f + GetCapsuleComponent()->GetScaledCapsuleRadius();
+		if (FMath::Abs(Offset.X) < Reach && FMath::Abs(Offset.Y) < Reach && FMath::Abs(Offset.Z) < Grid)
+		{
+			Cell += DominantAxis(FollowCamera->GetForwardVector()) * Grid;
 		}
 	}
 

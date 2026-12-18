@@ -6,7 +6,7 @@ s = unreal.get_editor_subsystem(unreal.MetaHumanCharacterEditorSubsystem)
 c = unreal.load_asset(ASSET)
 if not s.try_add_object_to_edit(c): raise RuntimeError("busy")
 try:
-    cs = s.get_body_constraints(c)
+    cs = list(s.get_body_constraints(c))  # list(): iterating the unreal.Array yields copies
     for k in cs:
         n = str(k.name)
         k.is_active = n in BODY

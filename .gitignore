@@ -1,0 +1,23 @@
+# Unreal generated / local folders
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vs/
+.vscode/
+.idea/
+*.sln
+*.slnx
+*.suo
+*.sdf
+*.VC.db
+*.opensdf
+*.VC.opendb
+# Per-developer content
+Content/Developers/
+# Blender backups
+*.blend1
+*.blend2
+# OS junk
+Thumbs.db
+.DS_Store
